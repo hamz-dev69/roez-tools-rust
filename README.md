@@ -1,159 +1,113 @@
-# ROEZ TOOLS (Rust)
+# ROEZ TOOLS (Rust port)
 
-A Linux command-line toolkit rewritten in Rust from the original Python
-`roez-tools.py` project. It keeps the original menu, color scheme, and 12
-features as closely as possible. The logo gradient has been changed from
-orange/red to blue-to-cyan.
+A line-for-line-where-possible Rust rewrite of the original Python
+`roez-tools.py`. Same menu, same colors, same 12 features, same external
+tools wrapped (holehe, sherlock, subfinder, exiftool, whois, dig, curl,
+sqlmap, XSStrike). The logo gradient was changed from orange/red to
+blue→cyan per request; nothing else in the UI/CLI was intentionally changed.
 
-The project wraps external utilities including `holehe`, `sherlock`,
-`subfinder`, `exiftool`, `whois`, `dig`, `curl`, `sqlmap`, and `XSStrike`.
+**Zero crates.io dependencies.** Everything is std library plus a small,
+hand-written set of POSIX FFI bindings in `src/ffi.rs` (pty allocation,
+process-group signaling, a SIGINT handler, `ioctl(TIOCGWINSZ)`). This was
+deliberate: build and run this entirely offline with nothing but
+`cargo build`.
 
-## Features
+## Build & run
 
-The 12 menu features are grouped in the source as follows:
-
-| Group | Features |
-|---|---|
-| Basic | Check IP, Locate IP, Check System |
-| OSINT | Email lookup (`holehe`), username lookup (`sherlock`), phone number lookup |
-| Recon | ExifTool, Subfinder, HTTP headers and SSL, Whois and DNS |
-| Active testing | `sqlmap`, `XSStrike` |
-
-Only use security-testing features against systems you own or have explicit
-permission to test.
-
-## Requirements
-
-- Linux (including WSL distributions such as Kali or Ubuntu)
-- Rust and Cargo (Rust 1.70 or newer)
-- The external utilities required by the features you want to use
-- `openssl` for SSL certificate checks
-- Python and `pip` for the managed virtual environment used by
-  `phonenumbers`, `holehe`, and `sherlock`
-
-There are **no crates.io dependencies**. The Rust code uses the standard
-library and hand-written POSIX FFI bindings in `src/ffi.rs`.
-
-## Install Rust
-
-If Rust and Cargo are not installed yet, install them with `rustup`:
-
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source "$HOME/.cargo/env"
 ```
-
-Check the installation:
-
-```bash
-rustc --version
-cargo --version
-```
-
-## Build
-
-Clone the repository and compile the release binary:
-
-```bash
-git clone https://github.com/hamz-dev69/roez-tools-rust.git
-cd roez-tools-rust
 cargo build --release
-```
-
-The build output is:
-
-```text
-target/release/roez-tools
-```
-
-## Run
-
-From the repository directory:
-
-```bash
 ./target/release/roez-tools
+./target/release/roez-tools --setup     # install phonenumbers/holehe/sherlock into a private venv
+./target/release/roez-tools --repair    # force clean reinstall
+./target/release/roez-tools --doctor    # diagnose environment/dependencies/tools
 ```
 
-The binary also supports these command-line options:
+Targets Linux only (same as the original). Needs a reasonably modern stable
+Rust (uses `OnceLock`, stabilized in 1.70) - anything from the last few years
+should be fine.
 
-```bash
-./target/release/roez-tools --setup
-./target/release/roez-tools --repair
-./target/release/roez-tools --doctor
+## ⚠️ This has not been compiled
+
+I built this inside a sandbox with **no Rust toolchain and no network
+access** (confirmed: no `rustc`/`cargo` present, `apt-get update` can't
+reach anything). I verified it as carefully as I could without a compiler -
+line-by-line porting against the original, manual cross-checking of every
+function signature against every call site, and tracing through every
+`unsafe` block by hand - and caught and fixed two real bugs that way
+(an `Option<&mut dyn FnMut>` reborrow redesign, and a missing nested
+`unsafe` block for calling an unsafe fn from inside a closure passed to
+`pre_exec`). But none of that is a substitute for an actual compile.
+
+**Please run `cargo build` and send me the first error if there is one** -
+I'll fix it immediately. Given the scope (process management, raw pty
+handling, hand-rolled URL/Punycode parsing), I'd be surprised if there's
+*nothing* to fix on the first pass, even though I was careful.
+
+## Real adaptations (not bugs - necessary changes given the language switch)
+
+- **Phone Number OSINT**: the original imports Python's `phonenumbers`
+  library in-process. Rust can't do that. This port shells out to the exact
+  same managed venv with a small embedded probe script
+  (`features/osint.rs::PHONE_PROBE`) that prints the same 8 fields in the
+  same order - same data source (the same installed `phonenumbers` package,
+  geocoder/carrier databases included), just invoked as a subprocess.
+
+- **SSL certificate check**: the original uses Python's `ssl` module
+  directly (a raw socket TLS handshake). Rust's std has no TLS and no crate
+  is available offline, so this shells out to `openssl s_client` /
+  `openssl x509` - already a dependency class this project embraces
+  (whois, dig, curl are all wrapped the same way).
+
+- **Dependency manager**: unified so all three Python deps (phonenumbers,
+  holehe, sherlock) go through the same subprocess presence/import check,
+  instead of phonenumbers being special-cased for in-process import.
+
+- **"Python" info row** in Check System became "Rust" (shows this binary's
+  own version) - showing a Python interpreter version made no sense once the
+  thing running isn't Python anymore.
+
+- The Windows/`os.name != "posix"` guard was dropped - a compiled Linux ELF
+  binary can't run on Windows regardless, so the check has nothing to catch.
+
+## Known lower-confidence areas (flagging honestly, not burying this)
+
+- **sqlmap/XSStrike output classification** (`features/active.rs`): the
+  original's regex patterns (`.*`, `\b` word boundaries, alternation) were
+  hand-converted to explicit char-based matching since no regex crate is
+  available. I verified the logic by hand against Python's actual `re`
+  semantics (including the "`.` doesn't cross newlines without DOTALL"
+  nuance), but this is inherently the riskiest fidelity area in the port -
+  worth testing against real sqlmap/XSStrike output specifically.
+- **IDNA/Punycode domain validation** (`src/punycode.rs`): implements RFC
+  3492 Punycode but not full IDNA2003 "nameprep" Unicode normalization.
+  Only matters for non-ASCII domain names; plain ASCII domains (the
+  overwhelming majority) are entirely unaffected.
+- **`openssl` output parsing**: handles both the old slash-separated
+  subject/issuer format (OpenSSL 1.1.1) and the newer comma-separated one
+  (OpenSSL 3.x). Still text-parsing a human-readable CLI tool's output,
+  which is inherently a little more fragile than a structured API.
+
+## Author
+
+Made by [hamz-dev69](https://github.com/hamz-dev69)
+
+## Project layout
+
 ```
-
-- `--setup` installs the managed Python dependencies (`phonenumbers`,
-  `holehe`, and `sherlock`) into the project's private virtual environment.
-- `--repair` forces a clean reinstall of those managed dependencies.
-- `--doctor` checks the environment, dependencies, and external tools.
-
-## Install globally (optional)
-
-To run the program from any directory:
-
-```bash
-sudo install -m 755 target/release/roez-tools /usr/local/bin/roez-tools-rust
-```
-
-Then launch it with:
-
-```bash
-roez-tools-rust
-```
-
-## Build status
-
-The project has been successfully compiled with `cargo build --release` in
-Kali Linux on WSL. The build completed and produced `target/release/roez-tools`.
-The compiler reported 8 warnings; these did not prevent the release binary
-from being generated. The warnings should still be reviewed and addressed.
-
-## Implementation notes
-
-Some features required adaptations for the language change:
-
-- **Phone number OSINT:** the original Python version imports `phonenumbers`
-  in-process. The Rust version invokes the same package through a small
-  embedded probe script in `features/osint.rs`.
-- **SSL certificate check:** Rust's standard library does not provide a TLS
-  client API. The Rust version calls `openssl s_client` and `openssl x509`
-  to perform and inspect the certificate connection.
-- **Dependency manager:** `phonenumbers`, `holehe`, and `sherlock` are checked
-  and managed through the same subprocess-based virtual-environment workflow.
-- **System information:** the Check System menu displays the Rust binary's
-  version instead of a Python interpreter version.
-- **Platform:** this is a Linux-targeted program. The original Python
-  POSIX-platform guard is unnecessary for the compiled Linux executable.
-
-## Known limitations and areas to test
-
-- **`sqlmap`/`XSStrike` output classification:** the original regular
-  expressions were converted to character-based matching without adding a
-  regex crate. Test this against representative output from both tools.
-- **IDNA/Punycode:** `src/punycode.rs` implements RFC 3492 Punycode encoding,
-  but not the full IDNA2003 name-preparation and Unicode-normalization process.
-  Plain ASCII domain names are unaffected by this limitation.
-- **OpenSSL output parsing:** certificate subject and issuer parsing supports
-  common OpenSSL 1.1.1 and OpenSSL 3.x output formats, but parsing human-readable
-  command output can be more fragile than using a structured API.
-
-## Project structure
-
-```text
 src/
-  main.rs           entry point, argument parsing, menu loop
-  ui.rs             colors, logo, menu box, prompts (Ctrl+C-aware)
-  ffi.rs            POSIX bindings (pty, signals, ioctl)
-  proc.rs           process runner and spinner
-  deps.rs           virtual-environment/dependency manager, doctor, logging
-  net.rs             PATH lookup and outbound-internet check
-  text.rs            ANSI stripping, domain/URL validation, text utilities
-  urlsplit.rs        minimal urlsplit() implementation
+  main.rs           entry point, arg parsing, menu loop
+  ui.rs              colors, logo, menu box, prompts (Ctrl+C-aware)
+  ffi.rs             hand-written POSIX bindings (pty, signals, ioctl)
+  proc.rs            process runner: run_command, run_command_pty, Spinner
+  deps.rs            venv/pip manager, doctor, logging
+  net.rs             PATH/which, outbound-internet check
+  text.rs            strip_ansi, domain/URL validation, text utilities
+  urlsplit.rs        minimal urlsplit() stand-in
   punycode.rs        RFC 3492 Punycode encoder
-  json_lite.rs       minimal flat-JSON reader
+  json_lite.rs       minimal flat-JSON reader (for ip-api.com)
   features/
-    basic.rs         Check IP, Locate IP, Check System
-    osint.rs         Email, username, and phone number OSINT
-    recon.rs         ExifTool, Subfinder, headers/SSL, Whois/DNS
-    active.rs        sqlmap and XSStrike integrations
+    basic.rs         1-3: Check IP, Locate IP, Check System
+    osint.rs         4-6: Email (holehe), Username (sherlock), Phone
+    recon.rs         7-10: ExifTool, Subfinder, Headers+SSL, Whois+DNS
+    active.rs        11-12: sqlmap, XSStrike
 ```

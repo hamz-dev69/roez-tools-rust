@@ -305,6 +305,15 @@ pub fn run_command_pty(cmd: &[String], timeout: Duration, on_line: &mut dyn FnMu
 
     let spawned = command.spawn();
     drop(slave); // parent's own reference: must close so master read() sees EOF
+    // `command` itself still internally owns the duplicated slave_out/slave_err
+    // file descriptors it was given (Command::spawn takes &mut self, so it
+    // does NOT consume/release them) - those stay open as long as `command`
+    // is alive, which is a real bug: the read loop below needs EVERY copy of
+    // the slave fd closed to ever see EOF, and `command` would otherwise
+    // live until the end of this function (i.e. until the read loop already
+    // returned), guaranteeing read() never naturally unblocks. Drop it now,
+    // immediately after spawn, the same way `slave` is dropped above.
+    drop(command);
 
     let mut child = match spawned {
         Ok(c) => c,

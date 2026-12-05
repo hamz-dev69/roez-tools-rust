@@ -128,13 +128,24 @@ pub fn check_system() {
     screen("CHECK SYSTEM");
     for cmd_name in ["neofetch", "fastfetch"] {
         if net::has_cmd(cmd_name) {
-            let cmd = vec![cmd_name.to_string()];
-            // Live passthrough: print each line as it arrives, exactly like
-            // calling the tool directly (these tools already colorize their
-            // own output when attached to a real terminal via run_command's
-            // plain pipe - however neofetch/fastfetch, like sqlmap/XSStrike,
-            // only color when stdout is a tty, so this uses the pty runner too.
-            let _ = proc::run_command_pty(&cmd, Duration::from_secs(30), &mut |line: &str| println!("{}", line));
+            // Direct terminal inheritance (Stdio::inherit()), matching the
+            // original Python's `subprocess.call([cmd])` EXACTLY - no pty,
+            // no capturing. neofetch/fastfetch are known for shelling out to
+            // many small helper utilities internally; the earlier pty-based
+            // version here could hang waiting for EOF if any lingering child
+            // held the pty's slave fd open after the visible output had
+            // already finished printing. Direct inheritance has no such
+            // risk (no fd to wait on beyond the direct child itself) and
+            // gets real colors for free since it's talking to the actual
+            // terminal, not a synthetic one.
+            let status = std::process::Command::new(cmd_name)
+                .stdin(std::process::Stdio::inherit())
+                .stdout(std::process::Stdio::inherit())
+                .stderr(std::process::Stdio::inherit())
+                .status();
+            if status.is_err() {
+                println!("{}  ✘ Failed to run {}.{}", RED, cmd_name, RESET);
+            }
             pause();
             return;
         }

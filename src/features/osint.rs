@@ -334,9 +334,18 @@ import sys
 import phonenumbers
 from phonenumbers import geocoder, carrier, timezone
 
+import re
 raw = sys.argv[1]
+# Keep only digits and a leading '+' - mobile keyboards/autocorrect/paste can
+# slip in invisible or non-ASCII characters that make phonenumbers reject an
+# otherwise valid number with the generic "did not seem to be a phone number"
+# error. See the matching fix/comment in the Python original's phone_osint().
+clean = re.sub(r"[^\d+]", "", raw)
+if not clean:
+    sys.stdout.write("ERROR\x01Number cannot be empty\n")
+    sys.exit(1)
 try:
-    num = phonenumbers.parse(raw, "ID")
+    num = phonenumbers.parse(clean, "ID")
 except Exception as e:
     sys.stdout.write("ERROR\x01" + str(e) + "\n")
     sys.exit(1)
