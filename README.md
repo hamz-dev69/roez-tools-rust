@@ -71,15 +71,15 @@ target/release/roez-tools
 From the repository directory:
 
 ```bash
-./target/release/roez-tools
+./target/release/roez-tools-rust
 ```
 
 The binary also supports these command-line options:
 
 ```bash
-./target/release/roez-tools --setup
-./target/release/roez-tools --repair
-./target/release/roez-tools --doctor
+./target/release/roez-tools-rust --setup
+./target/release/roez-tools-rust --repair
+./target/release/roez-tools-rust --doctor
 ```
 
 - `--setup` installs the managed Python dependencies (`phonenumbers`,
@@ -92,13 +92,13 @@ The binary also supports these command-line options:
 To run the program from any directory:
 
 ```bash
-sudo install -m 755 target/release/roez-tools /usr/local/bin/roez-tools
+sudo install -m 755 target/release/roez-tools /usr/local/bin/roez-tools-rust
 ```
 
 Then launch it with:
 
 ```bash
-roez-tools
+roez-tools-rust
 ```
 
 ## Build status
