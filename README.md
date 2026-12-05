@@ -63,7 +63,7 @@ cargo build --release
 The build output is:
 
 ```text
-target/release/roez-tools
+target/release/roez-tools-rust
 ```
 
 ## Run
