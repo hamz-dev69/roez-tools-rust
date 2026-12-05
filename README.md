@@ -128,13 +128,13 @@ Start the program with:
 You can copy the program into `/usr/local/bin`:
 
 ```bash
-sudo install -m 755 target/release/roez-tools /usr/local/bin/roez-tools
+sudo install -m 755 target/release/roez-tools /usr/local/bin/roez-tools-rust
 ```
 
 After that, you can start it from any folder by typing:
 
 ```bash
-roez-tools
+roez-tools-rust
 ```
 
 ## Build status
@@ -143,35 +143,6 @@ ROEZ TOOLS has successfully built in Kali Linux on WSL using
 `cargo build --release`. The release binary was created successfully.
 The compiler reported 8 warnings. They did not stop the build, but they may
 need attention in a future update.
-
-## Notes about this Rust version
-
-Some parts work differently from the original Python project because Rust
-and Python handle certain tasks in different ways:
-
-- **Phone number information:** The original version uses Python's
-  `phonenumbers` package directly. This version runs a small Python helper
-  that uses the same package.
-- **SSL checks:** This version uses OpenSSL to connect to a server and read
-  its certificate information.
-- **Python packages:** `phonenumbers`, `holehe`, and `sherlock` are managed
-  through the project's private Python environment.
-- **System information:** The Check System feature shows the ROEZ TOOLS
-  program version instead of a Python version.
-- **Operating system:** This project is made for Linux. It is not a native
-  Windows application.
-
-## Known limitations
-
-These parts may need more testing:
-
-- **sqlmap and XSStrike output:** The program reads their text output using
-  custom matching code. Different output formats may need extra testing.
-- **International domain names:** The Punycode code supports encoding, but it
-  does not handle every part of the full IDNA standard. Regular ASCII domain
-  names are not affected by this limitation.
-- **OpenSSL output:** The program reads text printed by OpenSSL. The format
-  can differ between OpenSSL versions.
 
 ## Project structure
 
