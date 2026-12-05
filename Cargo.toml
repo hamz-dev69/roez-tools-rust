@@ -1,0 +1,20 @@
+[package]
+name = "roez-tools"
+version = "1.0.0"
+edition = "2021"
+default-run = "roez-tools"
+
+# Deliberately zero external dependencies: this project is meant to build
+# offline with nothing but a stock Rust toolchain (`cargo build`), matching
+# the original Python tool's "single file, no config" philosophy as closely
+# as Rust allows. A handful of POSIX functions std doesn't expose (pty
+# allocation, process-group signaling) are declared by hand in src/ffi.rs
+# instead of pulling in the `libc` crate.
+
+[[bin]]
+name = "roez-tools"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 2
+panic = "unwind"
