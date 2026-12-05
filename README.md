@@ -63,7 +63,7 @@ cargo build --release
 The build output is:
 
 ```text
-target/release/roez-tools-rust
+target/release/roez-tools
 ```
 
 ## Run
@@ -71,15 +71,15 @@ target/release/roez-tools-rust
 From the repository directory:
 
 ```bash
-./target/release/roez-tools-rust
+./target/release/roez-tools
 ```
 
 The binary also supports these command-line options:
 
 ```bash
-./target/release/roez-tools-rust --setup
-./target/release/roez-tools-rust --repair
-./target/release/roez-tools-rust --doctor
+./target/release/roez-tools --setup
+./target/release/roez-tools --repair
+./target/release/roez-tools --doctor
 ```
 
 - `--setup` installs the managed Python dependencies (`phonenumbers`,
