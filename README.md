@@ -1,113 +1,204 @@
-# ROEZ TOOLS (Rust port)
+# ROEZ TOOLS (Rust)
 
-A line-for-line-where-possible Rust rewrite of the original Python
-`roez-tools.py`. Same menu, same colors, same 12 features, same external
-tools wrapped (holehe, sherlock, subfinder, exiftool, whois, dig, curl,
-sqlmap, XSStrike). The logo gradient was changed from orange/red to
-blue→cyan per request; nothing else in the UI/CLI was intentionally changed.
+ROEZ TOOLS is a command-line toolkit for Linux. It is written in Rust and is
+based on the original Python project, `roez-tools.py`.
 
-**Zero crates.io dependencies.** Everything is std library plus a small,
-hand-written set of POSIX FFI bindings in `src/ffi.rs` (pty allocation,
-process-group signaling, a SIGINT handler, `ioctl(TIOCGWINSZ)`). This was
-deliberate: build and run this entirely offline with nothing but
-`cargo build`.
+It includes 12 tools for system information, OSINT, and network/security
+checks. It can also work with external programs such as `holehe`, `sherlock`,
+`subfinder`, `exiftool`, `whois`, `dig`, `curl`, `sqlmap`, and `XSStrike`.
 
-## Build & run
+The terminal menu and colors are based on the original project. The logo uses
+a blue-to-cyan gradient.
 
+> **Use responsibly:** Only run security and scanning tools on systems you own
+> or have clear permission to test.
+
+## Features
+
+| Section | Features |
+|---|---|
+| Basic | Check IP, Locate IP, Check System |
+| OSINT | Email lookup, username lookup, phone number information |
+| Recon | ExifTool, Subfinder, HTTP headers and SSL, Whois and DNS |
+| Security testing | sqlmap and XSStrike |
+
+Some features need extra programs or Python packages. See the setup section
+below.
+
+## Requirements
+
+You need:
+
+- Linux, such as Kali Linux or Ubuntu. WSL is supported when running a Linux
+  distribution.
+- Rust 1.70 or newer, including Cargo.
+- Git.
+- Python 3 and pip for the managed Python packages.
+- External tools required by the features you plan to use.
+- OpenSSL for SSL certificate checks.
+
+This project does not use third-party Rust crates. It uses Rust's standard
+library and a small amount of Linux system interface code.
+
+## 1. Install Rust
+
+If Rust and Cargo are not installed, run:
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
+
+When the installer is finished, load Cargo into your terminal:
+
+```bash
+source "$HOME/.cargo/env"
+```
+
+Check the installation:
+
+```bash
+rustc --version
+cargo --version
+```
+
+## 2. Download the project
+
+```bash
+git clone https://github.com/hamz-dev69/roez-tools-rust.git
+cd roez-tools-rust
+```
+
+## 3. Build the project
+
+Run:
+
+```bash
 cargo build --release
-./target/release/roez-tools
-./target/release/roez-tools --setup     # install phonenumbers/holehe/sherlock into a private venv
-./target/release/roez-tools --repair    # force clean reinstall
-./target/release/roez-tools --doctor    # diagnose environment/dependencies/tools
 ```
 
-Targets Linux only (same as the original). Needs a reasonably modern stable
-Rust (uses `OnceLock`, stabilized in 1.70) - anything from the last few years
-should be fine.
+When the build succeeds, the program will be created here:
 
-## ⚠️ This has not been compiled
+```text
+target/release/roez-tools
+```
 
-I built this inside a sandbox with **no Rust toolchain and no network
-access** (confirmed: no `rustc`/`cargo` present, `apt-get update` can't
-reach anything). I verified it as carefully as I could without a compiler -
-line-by-line porting against the original, manual cross-checking of every
-function signature against every call site, and tracing through every
-`unsafe` block by hand - and caught and fixed two real bugs that way
-(an `Option<&mut dyn FnMut>` reborrow redesign, and a missing nested
-`unsafe` block for calling an unsafe fn from inside a closure passed to
-`pre_exec`). But none of that is a substitute for an actual compile.
+## 4. Set up the Python packages
 
-**Please run `cargo build` and send me the first error if there is one** -
-I'll fix it immediately. Given the scope (process management, raw pty
-handling, hand-rolled URL/Punycode parsing), I'd be surprised if there's
-*nothing* to fix on the first pass, even though I was careful.
+ROEZ TOOLS uses a private Python environment for these packages:
 
-## Real adaptations (not bugs - necessary changes given the language switch)
+- `phonenumbers`
+- `holehe`
+- `sherlock`
 
-- **Phone Number OSINT**: the original imports Python's `phonenumbers`
-  library in-process. Rust can't do that. This port shells out to the exact
-  same managed venv with a small embedded probe script
-  (`features/osint.rs::PHONE_PROBE`) that prints the same 8 fields in the
-  same order - same data source (the same installed `phonenumbers` package,
-  geocoder/carrier databases included), just invoked as a subprocess.
+Install them by running:
 
-- **SSL certificate check**: the original uses Python's `ssl` module
-  directly (a raw socket TLS handshake). Rust's std has no TLS and no crate
-  is available offline, so this shells out to `openssl s_client` /
-  `openssl x509` - already a dependency class this project embraces
-  (whois, dig, curl are all wrapped the same way).
+```bash
+./target/release/roez-tools --setup
+```
 
-- **Dependency manager**: unified so all three Python deps (phonenumbers,
-  holehe, sherlock) go through the same subprocess presence/import check,
-  instead of phonenumbers being special-cased for in-process import.
+To remove and reinstall those managed packages, run:
 
-- **"Python" info row** in Check System became "Rust" (shows this binary's
-  own version) - showing a Python interpreter version made no sense once the
-  thing running isn't Python anymore.
+```bash
+./target/release/roez-tools --repair
+```
 
-- The Windows/`os.name != "posix"` guard was dropped - a compiled Linux ELF
-  binary can't run on Windows regardless, so the check has nothing to catch.
+## 5. Check your setup
 
-## Known lower-confidence areas (flagging honestly, not burying this)
+To check your environment and find missing dependencies or external tools, run:
 
-- **sqlmap/XSStrike output classification** (`features/active.rs`): the
-  original's regex patterns (`.*`, `\b` word boundaries, alternation) were
-  hand-converted to explicit char-based matching since no regex crate is
-  available. I verified the logic by hand against Python's actual `re`
-  semantics (including the "`.` doesn't cross newlines without DOTALL"
-  nuance), but this is inherently the riskiest fidelity area in the port -
-  worth testing against real sqlmap/XSStrike output specifically.
-- **IDNA/Punycode domain validation** (`src/punycode.rs`): implements RFC
-  3492 Punycode but not full IDNA2003 "nameprep" Unicode normalization.
-  Only matters for non-ASCII domain names; plain ASCII domains (the
-  overwhelming majority) are entirely unaffected.
-- **`openssl` output parsing**: handles both the old slash-separated
-  subject/issuer format (OpenSSL 1.1.1) and the newer comma-separated one
-  (OpenSSL 3.x). Still text-parsing a human-readable CLI tool's output,
-  which is inherently a little more fragile than a structured API.
+```bash
+./target/release/roez-tools --doctor
+```
+
+Some features also need external programs, including ExifTool, Subfinder,
+OpenSSL, Whois, dig, sqlmap, and XSStrike. Install the tools you need for your
+Linux distribution. The `--doctor` command can help show which ones are
+missing.
+
+## 6. Run ROEZ TOOLS
+
+Start the program with:
+
+```bash
+./target/release/roez-tools
+```
+
+### Optional: Run it from any folder
+
+You can copy the program into `/usr/local/bin`:
+
+```bash
+sudo install -m 755 target/release/roez-tools /usr/local/bin/roez-tools
+```
+
+After that, you can start it from any folder by typing:
+
+```bash
+roez-tools
+```
+
+## Build status
+
+ROEZ TOOLS has successfully built in Kali Linux on WSL using
+`cargo build --release`. The release binary was created successfully.
+The compiler reported 8 warnings. They did not stop the build, but they may
+need attention in a future update.
+
+## Notes about this Rust version
+
+Some parts work differently from the original Python project because Rust
+and Python handle certain tasks in different ways:
+
+- **Phone number information:** The original version uses Python's
+  `phonenumbers` package directly. This version runs a small Python helper
+  that uses the same package.
+- **SSL checks:** This version uses OpenSSL to connect to a server and read
+  its certificate information.
+- **Python packages:** `phonenumbers`, `holehe`, and `sherlock` are managed
+  through the project's private Python environment.
+- **System information:** The Check System feature shows the ROEZ TOOLS
+  program version instead of a Python version.
+- **Operating system:** This project is made for Linux. It is not a native
+  Windows application.
+
+## Known limitations
+
+These parts may need more testing:
+
+- **sqlmap and XSStrike output:** The program reads their text output using
+  custom matching code. Different output formats may need extra testing.
+- **International domain names:** The Punycode code supports encoding, but it
+  does not handle every part of the full IDNA standard. Regular ASCII domain
+  names are not affected by this limitation.
+- **OpenSSL output:** The program reads text printed by OpenSSL. The format
+  can differ between OpenSSL versions.
+
+## Project structure
+
+```text
+src/
+  main.rs           Program entry point and menu
+  ui.rs             Colors, logo, menu, and prompts
+  ffi.rs            Linux system interface code
+  proc.rs           Runs external programs and shows progress
+  deps.rs           Dependency setup and system checks
+  net.rs            PATH lookup and internet connection check
+  text.rs           Text, domain, and URL helper functions
+  urlsplit.rs        URL parsing helper
+  punycode.rs        Punycode encoder
+  json_lite.rs       Simple JSON reader
+  features/
+    basic.rs         Check IP, Locate IP, Check System
+    osint.rs         Email, username, and phone number tools
+    recon.rs         ExifTool, Subfinder, headers/SSL, Whois/DNS
+    active.rs        sqlmap and XSStrike integrations
+```
 
 ## Author
 
-Made by [hamz-dev69](https://github.com/hamz-dev69)
+Created by [hamz-dev69](https://github.com/hamz-dev69).
 
-## Project layout
+## License
 
-```
-src/
-  main.rs           entry point, arg parsing, menu loop
-  ui.rs              colors, logo, menu box, prompts (Ctrl+C-aware)
-  ffi.rs             hand-written POSIX bindings (pty, signals, ioctl)
-  proc.rs            process runner: run_command, run_command_pty, Spinner
-  deps.rs            venv/pip manager, doctor, logging
-  net.rs             PATH/which, outbound-internet check
-  text.rs            strip_ansi, domain/URL validation, text utilities
-  urlsplit.rs        minimal urlsplit() stand-in
-  punycode.rs        RFC 3492 Punycode encoder
-  json_lite.rs       minimal flat-JSON reader (for ip-api.com)
-  features/
-    basic.rs         1-3: Check IP, Locate IP, Check System
-    osint.rs         4-6: Email (holehe), Username (sherlock), Phone
-    recon.rs         7-10: ExifTool, Subfinder, Headers+SSL, Whois+DNS
-    active.rs        11-12: sqlmap, XSStrike
-```
+This project is licensed under the MIT License. See the [LICENSE](LICENSE)
+file for the full license text.
